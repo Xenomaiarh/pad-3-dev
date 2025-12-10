@@ -17,12 +17,17 @@
 ```
 eapp_micro/
 ├── app/                          # Next.js frontend (клиентская часть)
-├── services/                     # Микросервисы
+├── services/                     # Микросервисы (12 сервисов)
 │   ├── auth-service/            # Аутентификация и авторизация
+│   ├── user-service/            # Управление профилями пользователей
 │   ├── catalog-service/         # Управление каталогом товаров
 │   ├── inventory-service/       # Управление складом
 │   ├── order-service/           # Управление заказами
+│   ├── payment-service/         # Обработка платежей
+│   ├── shipping-service/        # Доставка и логистика
 │   ├── merchant-service/        # Управление продавцами
+│   ├── review-service/          # Отзывы и рейтинги
+│   ├── wishlist-service/        # Список желаний
 │   ├── notification-service/    # Система уведомлений
 │   └── analytics-service/       # Аналитика и статистика
 ├── gateway/                      # API Gateway (Express)
@@ -160,7 +165,100 @@ model Order {
 
 **База данных**: MySQL (`eapp_analytics`)
 
-### 8. **API Gateway** (порт 8000)
+### 8. **User Service** (порт 3008)
+**Назначение**: Управление профилями и данными пользователей
+
+**Основные функции**:
+- Управление профилями пользователей
+- Обновление персональной информации
+- Адреса доставки
+- История активности
+- Настройки аккаунта
+
+**База данных**: MySQL (`eapp_users`)
+
+**Интеграция**: Работает с auth-service (получает userId) и order-service
+
+### 9. **Payment Service** (порт 3009)
+**Назначение**: Обработка платежей и финансовых транзакций
+
+**Основные функции**:
+- Обработка платежей (карты, электронные кошельки)
+- Интеграция с платежными шлюзами (Stripe, PayPal)
+- История транзакций
+- Возвраты и refunds
+- Проверка безопасности платежей
+
+**База данных**: MySQL (`eapp_payments`)
+
+**Важно**: Критический сервис для безопасности - обработка чувствительных финансовых данных
+
+### 10. **Shipping Service** (порт 3010)
+**Назначение**: Управление доставкой и логистикой
+
+**Основные функции**:
+- Расчет стоимости доставки
+- Интеграция с курьерскими службами
+- Отслеживание посылок
+- Управление статусами доставки
+- Выбор способов доставки
+
+**База данных**: MySQL (`eapp_shipping`)
+
+**Интеграция**: Работает с order-service для обновления статусов доставки
+
+### 11. **Review Service** (порт 3011)
+**Назначение**: Система отзывов и рейтингов
+
+**Основные функции**:
+- Создание отзывов на товары
+- Система рейтингов (1-5 звезд)
+- Модерация отзывов
+- Фото в отзывах
+- Полезность отзывов (лайки/дизлайки)
+- Фильтрация по рейтингу
+
+**База данных**: MySQL (`eapp_reviews`)
+
+**Схема Review**:
+```prisma
+model Review {
+  id        String   @id @default(uuid())
+  productId String
+  userId    String
+  rating    Int      // 1-5
+  comment   String?
+  images    String[] // Фото от пользователей
+  helpful   Int      @default(0)
+  createdAt DateTime @default(now())
+}
+```
+
+### 12. **Wishlist Service** (порт 3012)
+**Назначение**: Управление списками желаний пользователей
+
+**Основные функции**:
+- Добавление товаров в избранное
+- Удаление из списка желаний
+- Просмотр списка желаний
+- Уведомления о снижении цен
+- Уведомления о возвращении в наличие
+
+**База данных**: MySQL (`eapp_wishlist`)
+
+**Схема Wishlist**:
+```prisma
+model WishlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  productId String
+  addedAt   DateTime @default(now())
+}
+```
+
+**Интеграция**: Работает с catalog-service для получения актуальной информации о товарах
+
+### 13. **API Gateway** (порт 8000)
 **Назначение**: Единая точка входа для всех запросов
 
 **Функции**:
@@ -172,12 +270,18 @@ model Order {
 
 **Маршрутизация**:
 ```javascript
-/api/auth/*       -> auth-service:3001
-/api/products/*   -> catalog-service:3002
-/api/inventory/*  -> inventory-service:3003
-/api/orders/*     -> order-service:3004
-/api/merchants/*  -> merchant-service:3005
-/api/analytics/*  -> analytics-service:3007
+/api/auth/*        -> auth-service:3001
+/api/products/*    -> catalog-service:3002
+/api/inventory/*   -> inventory-service:3003
+/api/orders/*      -> order-service:3004
+/api/merchants/*   -> merchant-service:3005
+/api/notifications/* -> notification-service:3006
+/api/analytics/*   -> analytics-service:3007
+/api/users/*       -> user-service:3008
+/api/payments/*    -> payment-service:3009
+/api/shipping/*    -> shipping-service:3010
+/api/reviews/*     -> review-service:3011
+/api/wishlist/*    -> wishlist-service:3012
 ```
 
 ---
@@ -216,6 +320,11 @@ services:
   merchant-service:    # Микросервис продавцов
   notification-service: # Микросервис уведомлений
   analytics-service:   # Микросервис аналитики
+  user-service:        # Микросервис профилей пользователей
+  payment-service:     # Микросервис платежей
+  shipping-service:    # Микросервис доставки
+  review-service:      # Микросервис отзывов
+  wishlist-service:    # Микросервис списков желаний
   gateway:             # API Gateway
   frontend:            # Next.js приложение
 ```
@@ -801,12 +910,12 @@ gh workflow run ci.yml
 ## 📊 МЕТРИКИ ПРОЕКТА
 
 **Статистика**:
-- **Микросервисов**: 7 (auth, catalog, inventory, order, merchant, notification, analytics)
+- **Микросервисов**: 12 (auth, catalog, inventory, order, merchant, notification, analytics, user, payment, shipping, review, wishlist)
 - **Вспомогательных сервисов**: 3 (gateway, frontend, mysql)
-- **Всего контейнеров**: 10
-- **Endpoints**: ~50+ API endpoints
-- **Баз данных**: 7 отдельных БД (одна на сервис)
-- **Lines of Code**: ~15,000+
+- **Всего контейнеров**: 15
+- **Endpoints**: ~80+ API endpoints
+- **Баз данных**: 12 отдельных БД (одна на сервис)
+- **Lines of Code**: ~25,000+
 
 **Технологии**:
 - **Backend**: Node.js, Express.js
